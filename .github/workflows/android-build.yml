@@ -1,0 +1,78 @@
+name: Build Mumbai Android ARM64 APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_mode:
+        description: "APK build type"
+        required: true
+        default: "debug"
+        type: choice
+        options:
+          - debug
+          - release
+          - both
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore Unity Library cache
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Mumbai-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-Mumbai-Android-
+
+      - name: Setup project assets and scenes
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 6000.0.40f1
+          targetPlatform: Android
+          buildMethod: Mumbai.Editor.MumbaiProjectBuilder.BuildEntireProject
+          customParameters: -nographics
+
+      - name: Build Debug APK (ARM64)
+        if: inputs.build_mode == 'debug' || inputs.build_mode == 'both'
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 6000.0.40f1
+          targetPlatform: Android
+          buildMethod: Mumbai.Editor.MumbaiAndroidBuildPipeline.BuildDebugAPK
+          buildsPath: Builds/Android
+
+      - name: Build Release APK (ARM64)
+        if: inputs.build_mode == 'release' || inputs.build_mode == 'both'
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          MUMBAI_KEYSTORE_PATH: ${{ secrets.MUMBAI_KEYSTORE_PATH }}
+          MUMBAI_KEYSTORE_PASS: ${{ secrets.MUMBAI_KEYSTORE_PASS }}
+          MUMBAI_KEY_ALIAS: ${{ secrets.MUMBAI_KEY_ALIAS }}
+          MUMBAI_KEY_PASS: ${{ secrets.MUMBAI_KEY_PASS }}
+        with:
+          unityVersion: 6000.0.40f1
+          targetPlatform: Android
+          buildMethod: Mumbai.Editor.MumbaiAndroidBuildPipeline.BuildReleaseAPK
+          buildsPath: Builds/Android
+
+      - name: Upload ARM64 APK Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mumbai-city-of-dreams-apk
+          path: Builds/Android/*.apk
